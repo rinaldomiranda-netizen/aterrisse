@@ -72,8 +72,43 @@
     var tipo = /painel/.test(arq) ? 'painel' : /cozinha/.test(arq) ? 'cozinha' : /entregador/.test(arq) ? 'entregador' :
       /parceiro/.test(arq) ? 'parceiro' : /loja/.test(arq) ? 'cardapio' : (/^(index\.html)?$/.test(arq) ? (proprio ? 'cardapio' : 'vitrine') : null);
     if (!tipo) return;
-    var chave = 'pedesul_contado_' + tipo + '_' + (api.loja || '');
-    try { if (sessionStorage.getItem(chave)) return; sessionStorage.setItem(chave, '1'); } catch (e) { /* sem armazenamento: conta assim mesmo */ }
-    try { api.registrarAcesso(tipo, proprio).catch(function () { /* sem rede: deixa para lá */ }); } catch (e) { /* idem */ }
+    var loja = api.loja || '';
+    var daEquipe = tipo === 'painel' || tipo === 'cozinha' || tipo === 'entregador' || tipo === 'parceiro';
+    function hojeTxt() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+    // "pessoa nova hoje": o aparelho guarda só a DATA da última vez que contou (nenhum código vai ao servidor)
+    function primeiraVezHoje(grupo) {
+      var k = 'pedesul_visto_' + grupo + '_' + loja, h = hojeTxt();
+      try { if (localStorage.getItem(k) === h) return false; localStorage.setItem(k, h); return true; } catch (e) { return false; }
+    }
+    function umaVezPorVisita(k) {
+      try { if (sessionStorage.getItem(k)) return false; sessionStorage.setItem(k, '1'); } catch (e) { /* sem armazenamento: conta assim mesmo */ }
+      return true;
+    }
+    function enviarAcesso(evento, nova) {
+      try { api.registrarAcesso(tipo, proprio, evento, nova).catch(function () { /* sem rede: deixa para lá */ }); } catch (e) { /* idem */ }
+    }
+    function logado() { try { return !!(api._sessao && api._sessao()); } catch (e) { return false; } }
+    function equipeEntrou() {
+      if (umaVezPorVisita('pedesul_entrou_' + tipo + '_' + loja)) enviarAcesso('entrou', primeiraVezHoje('equipe'));
+    }
+
+    // 1) abriu a página (uma vez por visita); cliente: conta também a pessoa do dia
+    if (umaVezPorVisita('pedesul_contado_' + tipo + '_' + loja)) enviarAcesso('abriu', daEquipe ? false : primeiraVezHoje('cliente'));
+    if (!daEquipe) return;
+
+    // 2) equipe da loja: conta quando está DENTRO (já entrou antes, ou acabou de entrar com usuário e senha)
+    if (logado()) equipeEntrou();
+    var proto = api.constructor && api.constructor.prototype;
+    if (proto && proto.entrar && !proto.entrar._contaAcesso) {
+      var original = proto.entrar;
+      proto.entrar = function () {
+        return original.apply(this, arguments).then(function (r) { equipeEntrou(); return r; });
+      };
+      proto.entrar._contaAcesso = true;
+    }
+    // 3) com a tela aberta e a pessoa dentro: um aviso a cada 30 minutos (mostra em que horários a loja trabalha)
+    setInterval(function () {
+      if (logado() && (typeof document.hidden === 'undefined' || !document.hidden)) enviarAcesso('ativo', false);
+    }, 30 * 60 * 1000);
   })();
 })();

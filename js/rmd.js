@@ -346,17 +346,6 @@
   }
   function maisRecente(lista) { return lista.filter(Boolean).sort().pop() || null; }
   function horasDesde(iso) { return iso ? (Date.now() - new Date(iso).getTime()) / 3600000 : Infinity; }
-  function situacaoLoja(l) {
-    var p = l.paginas || {};
-    var equipe = maisRecente([p.painel && p.painel.ultimo, p.cozinha && p.cozinha.ultimo, p.entregador && p.entregador.ultimo]);
-    var cliente = p.cardapio && p.cardapio.ultimo;
-    var tudo = maisRecente([equipe, cliente, l.ultimo_pedido]);
-    if (!l.liberada) return ['🔴', 'Suspensa', 'var(--erro)'];
-    if (l.erros_abertos > 0) return ['🟠', 'Com erro (' + l.erros_abertos + ')', '#d97706'];
-    if (horasDesde(equipe) < 24 || horasDesde(l.ultimo_pedido) < 24) return ['🟢', 'Funcionando hoje', 'var(--ok)'];
-    if (horasDesde(tudo) < 24 * 7) return ['🟡', 'Pouco movimento', '#ca8a04'];
-    return ['⚪', tudo ? 'Parada há mais de 7 dias' : 'Ainda sem registro', 'var(--texto-2)'];
-  }
   function siteSituacao(url) {
     var s = st.sites && st.sites[url];
     return s === 'ok' ? '<b style="color:var(--ok)">no ar</b>' : s === 'fora' ? '<b style="color:var(--erro)">FORA DO AR</b>' : 'conferindo…';
@@ -385,38 +374,26 @@
   function telaMonitor() {
     if (!COM_BANCO) return '<div class="aviso-caixa">O monitoramento usa o banco (site publicado). No modo demonstração não há servidor.</div>';
     if (!st.monitor) { if (!st.monitorCarregando) carregarMonitor(); return '<p>Carregando…</p>'; }
-    var m = st.monitor, lojas = m.lojas || [];
-    var func = lojas.filter(function (l) { return situacaoLoja(l)[1] === 'Funcionando hoje'; }).length;
+    var m = st.monitor, lojas = m.lojas || [], V = window.RmdMonitorVisual;
+    var func = lojas.filter(function (l) { return V.situacao(l).cor === 'bom'; }).length;
     var comErro = lojas.filter(function (l) { return l.erros_abertos > 0; }).length;
-    var h = '<h2>Monitoramento</h2><p style="font-size:14px;color:var(--texto-2)">Mostra se cada empresa está usando o sistema, se os sites estão no ar e quantas vezes as páginas foram abertas. ' +
-      'Conta só as aberturas de página (sem nome, telefone ou aparelho da pessoa); dos pedidos, só a quantidade, sem valores. Atualiza sozinho a cada 1 minuto.</p>';
+    var semUso = lojas.filter(function (l) { var a = V.avaliacaoTeste(l, m.inicio_horas); return a && a.bloquear; }).length;
+    var h = '<h2>Monitoramento</h2><p style="font-size:14px;color:var(--texto-2)">Para cada empresa: quantas pessoas abriram o cardápio, em que horários, os pedidos e se a equipe da loja está usando o sistema ' +
+      '(importante no teste grátis: se não usa, dá para bloquear aqui). Também mostra se os sites estão no ar. Atualiza sozinho a cada 1 minuto.</p>';
     if (st.monitorErro) h += '<div class="erro-caixa" role="alert">🔴 O banco não respondeu: ' + esc(st.monitorErro) + '</div>';
     h += '<div class="cartoes-resumo">' +
       '<div class="cartao-num"><span>Banco (servidor)</span><strong style="color:' + (st.monitorErro ? 'var(--erro)' : 'var(--ok)') + '">' + (st.monitorErro ? 'Fora' : 'No ar') + '</strong></div>' +
       '<div class="cartao-num"><span>Site Pede Sul</span><strong style="font-size:18px">' + siteSituacao('https://rmd-pedesul.github.io/') + '</strong></div>' +
       '<div class="cartao-num"><span>Empresas funcionando hoje</span><strong>' + func + ' de ' + lojas.length + '</strong></div>' +
+      '<div class="cartao-num"><span>Teste grátis sem uso</span><strong style="color:' + (semUso ? 'var(--erro)' : 'var(--ok)') + '">' + semUso + '</strong></div>' +
       '<div class="cartao-num"><span>Com erro aberto</span><strong style="color:' + (comErro ? 'var(--erro)' : 'var(--ok)') + '">' + comErro + '</strong></div></div>';
-    var v = m.vitrine || {};
-    h += '<div class="caixa dev-loja"><b>🏖️ Vitrine do Pede Sul (coletivo)</b><br><small>Aberta <b>' + (v.hoje || 0) + '</b> vez(es) hoje · ' + (v.ontem || 0) + ' ontem · ' + (v.semana || 0) + ' nos últimos 7 dias · última: ' + esc(haQuanto(v.ultimo)) + '</small>' +
-      (m.erros_plataforma ? '<br><small style="color:var(--erro)">' + m.erros_plataforma + ' erro(s) da plataforma em aberto (veja em "Erros do sistema")</small>' : '') + '</div>';
-    var ordem = { '🔴': 0, '🟠': 1, '⚪': 2, '🟡': 3, '🟢': 4 };
-    lojas.slice().sort(function (a, b) { return ordem[situacaoLoja(a)[0]] - ordem[situacaoLoja(b)[0]] || a.nome.localeCompare(b.nome); }).forEach(function (l) {
-      var s = situacaoLoja(l), p = l.paginas || {}, prop = ENDERECO_PROPRIO[l.slug];
-      var pg = function (k, nome) { var x = p[k] || {}; return '<li>' + nome + ': <b>' + (x.hoje || 0) + '</b> hoje · ' + (x.semana || 0) + ' na semana · ' + esc(haQuanto(x.ultimo)) + '</li>'; };
-      var org = l.origens || {};
-      h += '<div class="caixa dev-loja" style="border-left:5px solid ' + s[2] + '">' +
-        '<div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;align-items:baseline"><b style="font-size:17px">' + esc(l.nome) + '</b>' +
-        '<span style="font-weight:700;color:' + s[2] + '">' + s[0] + ' ' + esc(s[1]) + '</span></div>' +
-        '<small style="color:var(--texto-2)">' + (l.vitrine ? (prop ? 'Coletivo e individual · na vitrine do Pede Sul e com site próprio' : 'Coletivo · aparece na vitrine do Pede Sul') : 'Individual · sistema próprio da loja, fora da vitrine') +
-        (l.modo === 'real' ? ' · vendendo de verdade' : ' · em teste') + (l.aberto === false ? ' · loja marcada FECHADA no painel' : '') + '</small>' +
-        (prop ? '<br><small>Site próprio <a href="' + esc(prop) + '" target="_blank" rel="noopener">' + esc(prop.replace(/^https:\/\//, '').replace(/\/$/, '')) + '</a>: ' + siteSituacao(prop) + '</small>' : '') +
-        '<ul style="padding-left:18px;margin:8px 0;font-size:14px">' +
-        pg('cardapio', '📱 Clientes no cardápio') + pg('painel', '🖥️ Painel da loja') + pg('cozinha', '👨‍🍳 Cozinha') + pg('entregador', '🛵 Entregador') +
-        '<li>🧾 Pedidos: <b>' + (l.pedidos_hoje || 0) + '</b> hoje · ' + (l.pedidos_semana || 0) + ' na semana · último ' + esc(haQuanto(l.ultimo_pedido)) + '</li>' +
-        (l.erros_abertos ? '<li style="color:var(--erro)">🛠️ ' + l.erros_abertos + ' erro(s) em aberto · último ' + esc(haQuanto(l.ultimo_erro)) + '</li>' : '') + '</ul>' +
-        ((org.proprio || org['pede-sul']) ? '<small style="color:var(--texto-2)">Acessos da semana pelo endereço próprio: ' + (org.proprio || 0) + ' · pelo Pede Sul: ' + (org['pede-sul'] || 0) + '</small>' : '') +
-        '</div>';
-    });
+    h += V.vitrine(m.vitrine);
+    if (m.erros_plataforma) h += '<p style="color:var(--erro);font-size:14px">' + m.erros_plataforma + ' erro(s) da plataforma em aberto (veja em "Erros do sistema")</p>';
+    h += V.ordenar(lojas, m.inicio_horas).map(function (l) {
+      var prop = ENDERECO_PROPRIO[l.slug];
+      return V.cartao(l, { inicioHoras: m.inicio_horas, endereco: prop, siteSituacao: prop ? siteSituacao(prop) : '', botoes: true });
+    }).join('');
+    h += '<p style="font-size:12px;color:var(--texto-2)">' + esc(V.nota(m.inicio_horas)) + '</p>';
     h += '<div class="barra-acoes"><button class="btn btn-linha btn-peq" type="button" data-acao="monitor-recarregar">Atualizar agora</button>' +
       '<small style="color:var(--texto-2)">Conferido às ' + (st.monitorEm ? ('0' + st.monitorEm.getHours()).slice(-2) + ':' + ('0' + st.monitorEm.getMinutes()).slice(-2) : '--') + '</small></div>';
     return h;
@@ -563,6 +540,16 @@
     }
     else if (a === 'aba') { st.aba = el.dataset.aba; if (st.aba === 'parceiros') st.parceiros = null; if (st.aba === 'erros') st.erros = null; if (st.aba === 'monitor') st.monitor = null; render(); }
     else if (a === 'monitor-recarregar') { st.monitor = null; render(); }
+    else if (a === 'mon-bloquear' || a === 'mon-desbloquear') {
+      var bloq = a === 'mon-bloquear', nomeL = el.dataset.nome;
+      var motivo = bloq ? prompt('Bloquear ' + nomeL + '? O cardápio, o painel e as outras telas param de funcionar até você desbloquear. Motivo (aparece para a loja):', 'Teste grátis encerrado: o sistema não foi usado.') : null;
+      if (bloq && motivo === null) return;
+      if (!bloq && !confirm('Desbloquear ' + nomeL + '? As telas voltam a funcionar.')) return;
+      el.disabled = true;
+      try { await api.rmdSalvarLoja(el.dataset.slug, bloq ? { liberada: false, motivo: motivo } : { liberada: true, motivo: '' }); toast(bloq ? nomeL + ' bloqueada.' : nomeL + ' desbloqueada.'); }
+      catch (e) { alert(e.message); el.disabled = false; return; }
+      await recarregar(); st.monitor = null; render();
+    }
     else if (a === 'erros-todos') { st.errosTodos = el.checked; st.erros = null; render(); }
     else if (a === 'erros-recarregar') { st.erros = null; render(); }
     else if (a === 'erro-resolvido') { try { await api.rmdErroResolvido(Number(el.dataset.id), el.dataset.valor === '1'); } catch (e) { alert(e.message); } st.erros = null; render(); }
