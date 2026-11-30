@@ -74,6 +74,10 @@
     if (!tipo) return;
     var loja = api.loja || '';
     var daEquipe = tipo === 'painel' || tipo === 'cozinha' || tipo === 'entregador' || tipo === 'parceiro';
+    // dono ou equipe da loja abrindo o próprio cardápio (já entrou antes neste aparelho): é uso da loja, não visita de cliente
+    if (tipo === 'cardapio' && loja && loja !== 'rmd') {
+      try { if (api._sessao && api._sessao()) { tipo = 'painel'; daEquipe = true; } } catch (e) { /* segue como cliente */ }
+    }
     function hojeTxt() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
     // "pessoa nova hoje": o aparelho guarda só a DATA da última vez que contou (nenhum código vai ao servidor)
     function primeiraVezHoje(grupo) {

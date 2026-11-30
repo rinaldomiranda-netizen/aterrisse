@@ -135,5 +135,48 @@
     return 'Contagem de pessoas, horários e uso da equipe desde ' + (inicio ? dataBr(inicio + 'T12:00:00Z') : 'hoje') + '. Nada da pessoa é guardado (nem nome, telefone ou aparelho): só as somas.';
   }
 
-  window.RmdMonitorVisual = { cartao: cartao, vitrine: vitrine, situacao: situacao, avaliacaoTeste: avaliacaoTeste, grafico: grafico, ordenar: ordenar, haQuanto: haQuanto, nota: nota };
+  // Relatório de acessos (pedido do Rinaldo, 30/11/2026): uma tabela com todas as empresas, para ver de uma vez
+  // quantas pessoas entraram e se a loja está usando o sistema. Os detalhes ficam nos cartões.
+  function dadosRelatorio(m) {
+    var inicio = m.inicio_horas;
+    return ordenar(m.lojas || [], inicio).map(function (l) {
+      var c = (l.paginas || {}).cardapio || {}, eq = l.equipe || {}, av = avaliacaoTeste(l, inicio);
+      return { nome: l.nome, pHoje: c.pessoas_hoje || 0, vHoje: c.hoje || 0, pSemana: c.pessoas_semana || 0, ped: l.pedidos_hoje || 0, pedSemana: l.pedidos_semana || 0,
+        dias: eq.dias_7 || 0, ultimo: haQuanto(eq.ultimo), teste: av ? av.txt : (l.liberada === false ? 'Bloqueada' : 'Cliente pagante'), alerta: !!(av && av.bloquear), bloqueada: l.liberada === false };
+    });
+  }
+  function relatorio(m) {
+    var v = m.vitrine || {}, linhas = dadosRelatorio(m);
+    var th = 'style="text-align:left;padding:8px 6px;font-size:12px;color:' + CINZA + ';font-weight:700;border-bottom:1px solid var(--linha, #dbe2e8)"';
+    var td = 'style="padding:8px 5px;border-bottom:1px solid var(--linha, #dbe2e8);vertical-align:top;font-size:14px"';
+    var h = '<p style="font-size:13px;color:' + CINZA + ';margin:0 0 6px">Clientes = pessoas diferentes que abriram o cardápio (cada aparelho conta 1 vez por dia). Loja usou = dias em que o dono ou a equipe entrou no sistema.</p>' +
+      '<div style="overflow-x:auto;border:1px solid var(--linha, #dbe2e8);border-radius:14px;background:var(--sup, var(--superficie, #fff))">' +
+      '<table style="border-collapse:collapse;width:100%">' +
+      '<thead><tr><th ' + th + '>Empresa</th><th ' + th + '>Clientes hoje</th><th ' + th + '>Clientes 7 dias</th><th ' + th + '>Pedidos</th><th ' + th + '>Loja usou</th></tr></thead><tbody>' +
+      '<tr><td ' + td + '><b>🏖️ Vitrine do Pede Sul</b></td><td ' + td + '><b>' + (v.pessoas_hoje || 0) + '</b><br><small>' + (v.hoje || 0) + ' visita(s)</small></td><td ' + td + '>' + (v.pessoas_semana || 0) + '</td><td ' + td + '>—</td><td ' + td + '>—</td></tr>';
+    h += linhas.map(function (x) {
+      return '<tr' + (x.alerta ? ' style="background:rgba(192,38,45,.08)"' : '') + '><td ' + td + '><b>' + esc(x.nome) + '</b><br><small style="color:' + (x.alerta ? COR.ruim : CINZA) + '">' + esc(x.teste) + '</small></td>' +
+        '<td ' + td + '><b>' + x.pHoje + '</b><br><small>' + x.vHoje + ' visita(s)</small></td>' +
+        '<td ' + td + '>' + x.pSemana + '</td>' +
+        '<td ' + td + '><b>' + x.ped + '</b> hoje<br><small>' + x.pedSemana + ' em 7 dias</small></td>' +
+        '<td ' + td + '><b>' + x.dias + '/7</b> dias<br><small>' + esc(x.ultimo) + '</small></td></tr>';
+    }).join('');
+    return h + '</tbody></table></div>';
+  }
+  // o mesmo relatório em texto simples, para mandar pelo WhatsApp ou guardar
+  function relatorioTexto(m) {
+    var d = new Date(), v = m.vitrine || {};
+    var t = ['📊 Relatório de acessos RMD · ' + ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2), '',
+      '🏖️ Vitrine do Pede Sul: ' + (v.pessoas_hoje || 0) + ' pessoa(s) hoje (' + (v.hoje || 0) + ' visitas) · ' + (v.pessoas_semana || 0) + ' na semana'];
+    dadosRelatorio(m).forEach(function (x) {
+      t.push('', (x.alerta ? '⚠️ ' : '') + x.nome + ' (' + x.teste + ')',
+        '  Clientes: ' + x.pHoje + ' pessoa(s) hoje (' + x.vHoje + ' visitas) · ' + x.pSemana + ' na semana',
+        '  Pedidos: ' + x.ped + ' hoje · ' + x.pedSemana + ' na semana',
+        '  A loja usou o sistema: ' + x.dias + ' de 7 dias · último uso ' + x.ultimo);
+    });
+    return t.join('\n');
+  }
+
+  window.RmdMonitorVisual = { cartao: cartao, vitrine: vitrine, situacao: situacao, avaliacaoTeste: avaliacaoTeste, grafico: grafico, ordenar: ordenar, haQuanto: haQuanto, nota: nota,
+    relatorio: relatorio, relatorioTexto: relatorioTexto };
 })();

@@ -387,6 +387,7 @@
       '<div class="cartao-num"><span>Empresas funcionando hoje</span><strong>' + func + ' de ' + lojas.length + '</strong></div>' +
       '<div class="cartao-num"><span>Teste grátis sem uso</span><strong style="color:' + (semUso ? 'var(--erro)' : 'var(--ok)') + '">' + semUso + '</strong></div>' +
       '<div class="cartao-num"><span>Com erro aberto</span><strong style="color:' + (comErro ? 'var(--erro)' : 'var(--ok)') + '">' + comErro + '</strong></div></div>';
+    h += '<h3 style="margin:16px 0 8px">📊 Relatório de acessos</h3>' + V.relatorio(m) + '<h3 style="margin:16px 0 8px">Detalhes de cada empresa</h3>';
     h += V.vitrine(m.vitrine);
     if (m.erros_plataforma) h += '<p style="color:var(--erro);font-size:14px">' + m.erros_plataforma + ' erro(s) da plataforma em aberto (veja em "Erros do sistema")</p>';
     h += V.ordenar(lojas, m.inicio_horas).map(function (l) {
