@@ -346,6 +346,11 @@
   BackendSupabase.prototype.registrarErro = function (pagina, mensagem, detalhe) {
     return this._rpc('pedesul_registrar_erro', { p_loja: this.loja === 'rmd' ? null : this.loja, p_pagina: pagina, p_mensagem: mensagem, p_detalhe: detalhe || null });
   };
+  // monitoramento: só conta aberturas de página (sem dados da pessoa)
+  BackendSupabase.prototype.registrarAcesso = function (tipo, proprio) {
+    return this._rpc('pedesul_registrar_acesso', { p_loja: this.loja === 'rmd' ? '' : this.loja, p_pagina: tipo, p_origem: proprio ? 'proprio' : 'pede-sul' });
+  };
+  BackendSupabase.prototype.rmdMonitor = function () { return this._rpc('pedesul_rmd_monitor'); };
   BackendSupabase.prototype.souRmd = function () { return this._rpc('pedesul_sou_rmd'); };
   BackendSupabase.prototype.rmdLojas = function () { return this._rpc('pedesul_rmd_lojas'); };
   BackendSupabase.prototype.rmdSalvarLoja = function (slug, campos) { return this._rpc('pedesul_rmd_salvar_loja', { p_slug: slug, d: campos }); };

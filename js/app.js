@@ -60,4 +60,20 @@
     enviar('Promessa recusada: ' + (r.message || r), r.stack ? String(r.stack).split('\n').slice(0, 3).join(' | ') : '');
   });
   window.AterrisseErros = { enviar: enviar };
+
+  // ---- Monitoramento da RMD (pedido do Rinaldo, 30/11/2026): conta UMA abertura de página por visita.
+  //      Só a contagem (loja, página, endereço coletivo ou próprio). Nada da pessoa. Demonstração não conta.
+  (function contarAcesso() {
+    if (api.modo !== 'supabase' || !api.registrarAcesso || (window.ATERRISSE_CONFIG && window.ATERRISSE_CONFIG.VITRINE)) return;
+    var host = location.hostname;
+    var proprio = /[?&]proprio=1\b/.test(location.search) ||
+      (/\.github\.io$/.test(host) && host !== 'rmd-pedesul.github.io' && host !== 'rinaldomiranda-netizen.github.io');
+    var arq = pagina.replace(/\?.*$/, '');
+    var tipo = /painel/.test(arq) ? 'painel' : /cozinha/.test(arq) ? 'cozinha' : /entregador/.test(arq) ? 'entregador' :
+      /parceiro/.test(arq) ? 'parceiro' : /loja/.test(arq) ? 'cardapio' : (/^(index\.html)?$/.test(arq) ? (proprio ? 'cardapio' : 'vitrine') : null);
+    if (!tipo) return;
+    var chave = 'pedesul_contado_' + tipo + '_' + (api.loja || '');
+    try { if (sessionStorage.getItem(chave)) return; sessionStorage.setItem(chave, '1'); } catch (e) { /* sem armazenamento: conta assim mesmo */ }
+    try { api.registrarAcesso(tipo, proprio).catch(function () { /* sem rede: deixa para lá */ }); } catch (e) { /* idem */ }
+  })();
 })();

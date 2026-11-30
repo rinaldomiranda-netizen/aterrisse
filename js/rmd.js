@@ -189,7 +189,7 @@
       '<div class="cartao-num"><span>Sistema individual</span><strong>' + (lojas.length - naVitrine) + '</strong></div>' +
       '<div class="cartao-num"><span>Suspensas</span><strong style="color:' + (lojas.some(function (l) { return !l.liberada; }) ? 'var(--erro)' : 'var(--ok)') + '">' + lojas.filter(function (l) { return !l.liberada; }).length + '</strong></div></div>';
     h += '<div class="barra-acoes"><a class="btn btn-linha btn-peq" href="index.html" target="_blank" rel="noopener">🏖️ Abrir a vitrine</a><a class="btn btn-linha btn-peq" href="vendas.html" target="_blank" rel="noopener">💼 Página de vendas</a></div>';
-    h += '<nav class="chips" aria-label="Partes da área do desenvolvedor">' + [['lojas', '🏪 Lojas'], ['parceiros', '🛵 Entregadores parceiros'], ['anuncios', '📣 Propagandas'], ['epocas', '🎉 Épocas'], ['erros', '🛠️ Erros do sistema'], ['planos', '💲 Planos e preços']].map(function (a) {
+    h += '<nav class="chips" aria-label="Partes da área do desenvolvedor">' + [['lojas', '🏪 Lojas'], ['monitor', '📡 Monitoramento'], ['parceiros', '🛵 Entregadores parceiros'], ['anuncios', '📣 Propagandas'], ['epocas', '🎉 Épocas'], ['erros', '🛠️ Erros do sistema'], ['planos', '💲 Planos e preços']].map(function (a) {
       return '<button type="button" class="chip' + (st.aba === a[0] ? ' agora' : '') + '" data-acao="aba" data-aba="' + a[0] + '" aria-pressed="' + (st.aba === a[0]) + '">' + a[1] + '</button>';
     }).join('') + '</nav>';
     if (st.aba === 'lojas') h += telaLojas(lojas);
@@ -197,6 +197,7 @@
     else if (st.aba === 'epocas') h += telaEpocas();
     else if (st.aba === 'parceiros') h += telaParceiros();
     else if (st.aba === 'erros') h += telaErros();
+    else if (st.aba === 'monitor') h += telaMonitor();
     else h += htmlPlanos() + '<div class="caixa"><h3 style="margin-top:0">Promoção de lançamento</h3><p style="font-size:14px;margin:0">Os ' + PROMO.vagas + ' primeiros levam o plano ' + esc(nomePlano(PROMO.plano)) + ' pelo preço do ' + esc(nomePlano(PROMO.pagaComo)) + ' (' + N.reais(PROMO.preco) + '/mês), e nos ' + PROMO.mesesMetade +
       ' primeiros meses ' + N.reais(PROMO.precoInicio) + '/mês. As inscrições da página de vendas vão para a lista da RMD no servidor e aparecem na área do desenvolvedor do Aterrisse.</p></div>';
     $('#conteudo').innerHTML = h;
@@ -327,6 +328,102 @@
     try { st.erros = await api.rmdErros(!!st.errosTodos); } catch (e) { st.erros = []; alert(e.message); }
     if (st.aba === 'erros') render();
   }
+
+  // ---------------------------------------------------------------- monitoramento (pedido do Rinaldo, 30/11/2026)
+  // Se cada empresa está funcionando, se o sistema está no ar e se está tendo acesso.
+  // Coletivo = loja na vitrine do Pede Sul; individual = sistema próprio da loja (endereço dela ou link próprio).
+  // Os números vêm do banco (só contagens de páginas abertas, sem dados das pessoas; pedidos só a quantidade).
+  // "No ar" dos sites é conferido por este aparelho na hora (abre o endereço e vê se respondeu).
+  function haQuanto(iso) {
+    if (!iso) return 'nunca';
+    var m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+    if (m < 1) return 'agora';
+    if (m < 60) return 'há ' + m + ' min';
+    var hr = Math.round(m / 60);
+    if (hr < 24) return 'há ' + hr + ' h';
+    var d = Math.round(hr / 24);
+    return 'há ' + d + (d === 1 ? ' dia' : ' dias');
+  }
+  function maisRecente(lista) { return lista.filter(Boolean).sort().pop() || null; }
+  function horasDesde(iso) { return iso ? (Date.now() - new Date(iso).getTime()) / 3600000 : Infinity; }
+  function situacaoLoja(l) {
+    var p = l.paginas || {};
+    var equipe = maisRecente([p.painel && p.painel.ultimo, p.cozinha && p.cozinha.ultimo, p.entregador && p.entregador.ultimo]);
+    var cliente = p.cardapio && p.cardapio.ultimo;
+    var tudo = maisRecente([equipe, cliente, l.ultimo_pedido]);
+    if (!l.liberada) return ['🔴', 'Suspensa', 'var(--erro)'];
+    if (l.erros_abertos > 0) return ['🟠', 'Com erro (' + l.erros_abertos + ')', '#d97706'];
+    if (horasDesde(equipe) < 24 || horasDesde(l.ultimo_pedido) < 24) return ['🟢', 'Funcionando hoje', 'var(--ok)'];
+    if (horasDesde(tudo) < 24 * 7) return ['🟡', 'Pouco movimento', '#ca8a04'];
+    return ['⚪', tudo ? 'Parada há mais de 7 dias' : 'Ainda sem registro', 'var(--texto-2)'];
+  }
+  function siteSituacao(url) {
+    var s = st.sites && st.sites[url];
+    return s === 'ok' ? '<b style="color:var(--ok)">no ar</b>' : s === 'fora' ? '<b style="color:var(--erro)">FORA DO AR</b>' : 'conferindo…';
+  }
+  async function conferirSites() {
+    var urls = ['https://rmd-pedesul.github.io/'].concat(Object.keys(ENDERECO_PROPRIO).map(function (k) { return ENDERECO_PROPRIO[k]; }));
+    st.sites = st.sites || {};
+    await Promise.all(urls.map(async function (u) {
+      var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      var t = setTimeout(function () { if (ctl) ctl.abort(); }, 10000);
+      try { await fetch(u + '?monitor=' + Date.now(), { mode: 'no-cors', cache: 'no-store', signal: ctl ? ctl.signal : undefined }); st.sites[u] = 'ok'; }
+      catch (e) { st.sites[u] = 'fora'; }
+      clearTimeout(t);
+    }));
+    if (st.aba === 'monitor') render();
+  }
+  async function carregarMonitor() {
+    st.monitorCarregando = true;
+    try { st.monitor = await api.rmdMonitor(); st.monitorErro = null; }
+    catch (e) { st.monitorErro = e.message || 'Sem resposta do banco.'; if (!st.monitor) st.monitor = { falhou: true }; }
+    st.monitorCarregando = false;
+    st.monitorEm = new Date();
+    if (st.aba === 'monitor') render();
+    conferirSites();
+  }
+  function telaMonitor() {
+    if (!COM_BANCO) return '<div class="aviso-caixa">O monitoramento usa o banco (site publicado). No modo demonstração não há servidor.</div>';
+    if (!st.monitor) { if (!st.monitorCarregando) carregarMonitor(); return '<p>Carregando…</p>'; }
+    var m = st.monitor, lojas = m.lojas || [];
+    var func = lojas.filter(function (l) { return situacaoLoja(l)[1] === 'Funcionando hoje'; }).length;
+    var comErro = lojas.filter(function (l) { return l.erros_abertos > 0; }).length;
+    var h = '<h2>Monitoramento</h2><p style="font-size:14px;color:var(--texto-2)">Mostra se cada empresa está usando o sistema, se os sites estão no ar e quantas vezes as páginas foram abertas. ' +
+      'Conta só as aberturas de página (sem nome, telefone ou aparelho da pessoa); dos pedidos, só a quantidade, sem valores. Atualiza sozinho a cada 1 minuto.</p>';
+    if (st.monitorErro) h += '<div class="erro-caixa" role="alert">🔴 O banco não respondeu: ' + esc(st.monitorErro) + '</div>';
+    h += '<div class="cartoes-resumo">' +
+      '<div class="cartao-num"><span>Banco (servidor)</span><strong style="color:' + (st.monitorErro ? 'var(--erro)' : 'var(--ok)') + '">' + (st.monitorErro ? 'Fora' : 'No ar') + '</strong></div>' +
+      '<div class="cartao-num"><span>Site Pede Sul</span><strong style="font-size:18px">' + siteSituacao('https://rmd-pedesul.github.io/') + '</strong></div>' +
+      '<div class="cartao-num"><span>Empresas funcionando hoje</span><strong>' + func + ' de ' + lojas.length + '</strong></div>' +
+      '<div class="cartao-num"><span>Com erro aberto</span><strong style="color:' + (comErro ? 'var(--erro)' : 'var(--ok)') + '">' + comErro + '</strong></div></div>';
+    var v = m.vitrine || {};
+    h += '<div class="caixa dev-loja"><b>🏖️ Vitrine do Pede Sul (coletivo)</b><br><small>Aberta <b>' + (v.hoje || 0) + '</b> vez(es) hoje · ' + (v.ontem || 0) + ' ontem · ' + (v.semana || 0) + ' nos últimos 7 dias · última: ' + esc(haQuanto(v.ultimo)) + '</small>' +
+      (m.erros_plataforma ? '<br><small style="color:var(--erro)">' + m.erros_plataforma + ' erro(s) da plataforma em aberto (veja em "Erros do sistema")</small>' : '') + '</div>';
+    var ordem = { '🔴': 0, '🟠': 1, '⚪': 2, '🟡': 3, '🟢': 4 };
+    lojas.slice().sort(function (a, b) { return ordem[situacaoLoja(a)[0]] - ordem[situacaoLoja(b)[0]] || a.nome.localeCompare(b.nome); }).forEach(function (l) {
+      var s = situacaoLoja(l), p = l.paginas || {}, prop = ENDERECO_PROPRIO[l.slug];
+      var pg = function (k, nome) { var x = p[k] || {}; return '<li>' + nome + ': <b>' + (x.hoje || 0) + '</b> hoje · ' + (x.semana || 0) + ' na semana · ' + esc(haQuanto(x.ultimo)) + '</li>'; };
+      var org = l.origens || {};
+      h += '<div class="caixa dev-loja" style="border-left:5px solid ' + s[2] + '">' +
+        '<div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;align-items:baseline"><b style="font-size:17px">' + esc(l.nome) + '</b>' +
+        '<span style="font-weight:700;color:' + s[2] + '">' + s[0] + ' ' + esc(s[1]) + '</span></div>' +
+        '<small style="color:var(--texto-2)">' + (l.vitrine ? (prop ? 'Coletivo e individual · na vitrine do Pede Sul e com site próprio' : 'Coletivo · aparece na vitrine do Pede Sul') : 'Individual · sistema próprio da loja, fora da vitrine') +
+        (l.modo === 'real' ? ' · vendendo de verdade' : ' · em teste') + (l.aberto === false ? ' · loja marcada FECHADA no painel' : '') + '</small>' +
+        (prop ? '<br><small>Site próprio <a href="' + esc(prop) + '" target="_blank" rel="noopener">' + esc(prop.replace(/^https:\/\//, '').replace(/\/$/, '')) + '</a>: ' + siteSituacao(prop) + '</small>' : '') +
+        '<ul style="padding-left:18px;margin:8px 0;font-size:14px">' +
+        pg('cardapio', '📱 Clientes no cardápio') + pg('painel', '🖥️ Painel da loja') + pg('cozinha', '👨‍🍳 Cozinha') + pg('entregador', '🛵 Entregador') +
+        '<li>🧾 Pedidos: <b>' + (l.pedidos_hoje || 0) + '</b> hoje · ' + (l.pedidos_semana || 0) + ' na semana · último ' + esc(haQuanto(l.ultimo_pedido)) + '</li>' +
+        (l.erros_abertos ? '<li style="color:var(--erro)">🛠️ ' + l.erros_abertos + ' erro(s) em aberto · último ' + esc(haQuanto(l.ultimo_erro)) + '</li>' : '') + '</ul>' +
+        ((org.proprio || org['pede-sul']) ? '<small style="color:var(--texto-2)">Acessos da semana pelo endereço próprio: ' + (org.proprio || 0) + ' · pelo Pede Sul: ' + (org['pede-sul'] || 0) + '</small>' : '') +
+        '</div>';
+    });
+    h += '<div class="barra-acoes"><button class="btn btn-linha btn-peq" type="button" data-acao="monitor-recarregar">Atualizar agora</button>' +
+      '<small style="color:var(--texto-2)">Conferido às ' + (st.monitorEm ? ('0' + st.monitorEm.getHours()).slice(-2) + ':' + ('0' + st.monitorEm.getMinutes()).slice(-2) : '--') + '</small></div>';
+    return h;
+  }
+  setInterval(function () {
+    if (st.aba === 'monitor' && !st.monitorCarregando && (typeof document.hidden === 'undefined' || !document.hidden)) carregarMonitor();
+  }, 60000);
 
   // ---------------------------------------------------------------- épocas (tema da vitrine que liga sozinho perto de cada festa)
   function dataCurta(d) { return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear(); }
@@ -464,7 +561,8 @@
           'Olhe também a caixa de lixo eletrônico (spam). Abra o link neste mesmo aparelho.</div>');
       } catch (e) { el.disabled = false; alert(/rate|seconds|too many/i.test(e.message) ? 'Espere 1 minuto antes de pedir outro e-mail.' : e.message); }
     }
-    else if (a === 'aba') { st.aba = el.dataset.aba; if (st.aba === 'parceiros') st.parceiros = null; if (st.aba === 'erros') st.erros = null; render(); }
+    else if (a === 'aba') { st.aba = el.dataset.aba; if (st.aba === 'parceiros') st.parceiros = null; if (st.aba === 'erros') st.erros = null; if (st.aba === 'monitor') st.monitor = null; render(); }
+    else if (a === 'monitor-recarregar') { st.monitor = null; render(); }
     else if (a === 'erros-todos') { st.errosTodos = el.checked; st.erros = null; render(); }
     else if (a === 'erros-recarregar') { st.erros = null; render(); }
     else if (a === 'erro-resolvido') { try { await api.rmdErroResolvido(Number(el.dataset.id), el.dataset.valor === '1'); } catch (e) { alert(e.message); } st.erros = null; render(); }
