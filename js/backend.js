@@ -362,6 +362,9 @@
   BackendSupabase.prototype.rmdApagarAnuncio = function (id) { return this._rpc('pedesul_rmd_apagar_anuncio', { p_id: id }); };
   BackendSupabase.prototype.rmdErros = function (todos) { return this._rpc('pedesul_rmd_erros', { p_todos: !!todos }); };
   BackendSupabase.prototype.rmdErroResolvido = function (id, resolvido) { return this._rpc('pedesul_rmd_erro_resolvido', { p_id: id, p_resolvido: resolvido }); };
+  // prazo do acesso enviado ao dono (01/12/2026): horas = 0 é sem prazo; vencido, o servidor bloqueia a loja sozinho
+  BackendSupabase.prototype.rmdPrazoAcesso = function (slug, horas) { return this._rpc('pedesul_rmd_prazo_acesso', { p_slug: slug, p_horas: horas }); };
+  BackendSupabase.prototype.rmdPrazos = function () { return this._rpc('pedesul_rmd_prazos'); };
   BackendSupabase.prototype.rmdParceiros = function () { return this._rpc('pedesul_rmd_parceiros'); };
   BackendSupabase.prototype.rmdSalvarParceiro = function (d) { return this._rpc('pedesul_rmd_salvar_parceiro', { d: d }); };
   // tela do entregador parceiro (conta da "loja" rmd-parceiros): chamados de todas as lojas do plano Entrega Total

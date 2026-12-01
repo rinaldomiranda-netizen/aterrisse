@@ -115,7 +115,10 @@
   }
 
   async function recarregar() {
-    try { st.lojas = await fonte.lojas(); st.anuncios = await fonte.anuncios(); st.erro = null; }
+    try {
+      st.lojas = await fonte.lojas(); st.anuncios = await fonte.anuncios(); st.erro = null;
+      if (COM_BANCO && api.rmdPrazos) { try { var pz = await api.rmdPrazos(); st.lojas.forEach(function (l) { l.acesso_ate = pz[l.slug] || null; }); } catch (e) { /* sem prazos */ } }
+    }
     catch (e) { st.erro = e.message; if (e.codigo === 'SEM_PERMISSAO') return telaLogin(e.message); }
     render();
   }
@@ -144,7 +147,17 @@
   // Enviar o acesso ao dono (pedido do Rinaldo, 22/11/2026): mensagem pronta com os links do sistema da loja.
   // Lojas com endereço próprio usam o endereço delas; as outras, o link de sistema próprio no Pede Sul. Sem senha na mensagem.
   var ENDERECO_PROPRIO = { etabrownie: 'https://rmd-etabrownie.github.io/', litoral: 'https://rmd-litoral.github.io/', 'conis-burger': 'https://rmd-conis.github.io/', aterrisse: 'https://rmd-aterrisse.github.io/' };
-  function mensagemAcesso(l) {
+  // prazo do acesso (01/12/2026): 24 h a 7 dias, já vem 7 dias; "sem prazo" para cliente que já fechou
+  var PRAZOS = [[24, '24 horas'], [48, '2 dias'], [72, '3 dias'], [120, '5 dias'], [168, '7 dias'], [0, 'Sem prazo (cliente fechado)']];
+  function textoPrazo(horas) {
+    if (!horas) return '';
+    var ate = new Date(Date.now() + horas * 3600000), nome = PRAZOS.filter(function (p) { return p[0] === horas; })[0];
+    return '\n\n⏳ Seu acesso de teste vale ' + (nome ? nome[1] : horas + ' horas') + ', até ' + ('0' + ate.getDate()).slice(-2) + '/' + ('0' + (ate.getMonth() + 1)).slice(-2) + ' às ' + ('0' + ate.getHours()).slice(-2) + ':' + ('0' + ate.getMinutes()).slice(-2) + '. Depois disso o sistema bloqueia sozinho; para continuar, é só me chamar.';
+  }
+  function mensagemAcesso(l, horas) {
+    return mensagemAcessoBase(l) + textoPrazo(horas);
+  }
+  function mensagemAcessoBase(l) {
     var base = location.href.replace(/rmd\.html.*$/, '').replace(/[?#].*$/, ''), proprio = ENDERECO_PROPRIO[l.slug];
     var q = '?loja=' + encodeURIComponent(l.slug);
     var link = function (pag) { return proprio ? proprio + (pag === 'loja.html' ? '' : pag) : base + pag + q + (pag === 'loja.html' ? '&proprio=1' : ''); };
@@ -174,8 +187,19 @@
     return [['📱 Cardápio', 'loja.html'], ['🖥️ Painel', 'painel.html'], ['👨‍🍳 Cozinha', 'cozinha.html'], ['🛵 Entregador', 'entregador.html']].map(function (x) {
       return '<a class="btn btn-linha btn-peq" href="' + esc(base + x[1] + q) + '" target="_blank" rel="noopener">' + x[0] + '</a>';
     }).join('') +
-      '<a class="btn btn-ouro btn-peq" href="' + esc(linkWhatsNormal(mensagemAcesso(l))) + '" rel="noopener">📲 Enviar acesso ao dono</a>' +
-      '<button class="btn btn-linha btn-peq" type="button" data-acao="copiar-acesso" data-slug="' + esc(l.slug) + '">📋 Copiar mensagem</button>';
+      (COM_BANCO
+        ? '<label style="display:inline-flex;align-items:center;gap:6px;font-size:13px">⏳ Prazo <select class="entrada" id="pz-' + esc(l.slug) + '" style="width:auto;padding:4px 8px">' +
+            PRAZOS.map(function (p) { return '<option value="' + p[0] + '"' + (p[0] === 168 ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('') + '</select></label>' +
+          '<button class="btn btn-ouro btn-peq" type="button" data-acao="enviar-acesso" data-slug="' + esc(l.slug) + '">📲 Enviar acesso ao dono</button>'
+        : '<a class="btn btn-ouro btn-peq" href="' + esc(linkWhatsNormal(mensagemAcesso(l))) + '" rel="noopener">📲 Enviar acesso ao dono</a>') +
+      '<button class="btn btn-linha btn-peq" type="button" data-acao="copiar-acesso" data-slug="' + esc(l.slug) + '">📋 Copiar mensagem</button>' +
+      (function () { var pz = window.RmdMonitorVisual && window.RmdMonitorVisual.prazoLoja(l); return pz ? '<div style="width:100%;font-size:13px;font-weight:700;color:' + (pz.cor === 'ruim' ? 'var(--erro)' : 'var(--aviso)') + '">' + esc(pz.txt) + '</div>' : ''; })();
+  }
+  // aplica o prazo escolhido na loja (o servidor bloqueia sozinho quando vencer) e devolve as horas
+  async function aplicarPrazo(slug) {
+    var sel = $('#pz-' + slug), horas = sel ? Number(sel.value) : 0;
+    if (COM_BANCO) await api.rmdPrazoAcesso(slug, horas);
+    return horas;
   }
 
   function render() {
@@ -369,6 +393,7 @@
       st.monitor = await api.rmdMonitor(); st.monitorErro = null;
       // a lista dos erros em aberto, explicada (01/12/2026: "só diz 2 erros, mas não diz o que é")
       try { st.monitor.erros = await api.rmdErros(false); } catch (x) { st.monitor.erros = null; }
+      try { var pzm = await api.rmdPrazos(); (st.monitor.lojas || []).forEach(function (l) { l.acesso_ate = pzm[l.slug] || null; }); } catch (x) { /* sem prazos */ }
     }
     catch (e) { st.monitorErro = e.message || 'Sem resposta do banco.'; if (!st.monitor) st.monitor = { falhou: true }; }
     st.monitorCarregando = false;
@@ -519,12 +544,20 @@
     if (!el) return;
     var a = el.dataset.acao;
     if (a === 'sair') { if (COM_BANCO) await api.sair(); else marcarLogado(false); telaLogin(); }
-    else if (a === 'copiar-acesso') {
+    else if (a === 'enviar-acesso' || a === 'copiar-acesso') {
       var lj = st.lojas.filter(function (x) { return x.slug === el.dataset.slug; })[0];
       if (!lj) return;
-      var txt = mensagemAcesso(lj);
-      try { await navigator.clipboard.writeText(txt); toast('Mensagem copiada. Cole no WhatsApp da pessoa.'); }
-      catch (e) { prompt('Copie a mensagem:', txt); }
+      var horas;
+      el.disabled = true;
+      try { horas = await aplicarPrazo(lj.slug); } catch (e) { el.disabled = false; alert('Não deu para marcar o prazo: ' + e.message); return; }
+      el.disabled = false;
+      var txt = mensagemAcesso(lj, horas);
+      if (a === 'enviar-acesso') location.href = linkWhatsNormal(txt);
+      else {
+        try { await navigator.clipboard.writeText(txt); toast('Mensagem copiada. Cole no WhatsApp da pessoa.'); }
+        catch (e) { prompt('Copie a mensagem:', txt); }
+      }
+      if (COM_BANCO) setTimeout(recarregar, 1500); // mostra o prazo novo no cartão da loja
     }
     else if (a === 'trocar-senha') {
       var tkn = await api._token();

@@ -34,6 +34,19 @@
     return { cor: 'parado', icone: '⚪', txt: tudo ? 'Parada há mais de 7 dias' : 'Ainda sem registro' };
   }
 
+  // Prazo do acesso enviado ao dono (01/12/2026): passou do prazo, o servidor bloqueia a loja sozinho.
+  function faltam(iso) {
+    var h = (new Date(iso).getTime() - Date.now()) / 3600000;
+    if (h < 1) return 'menos de 1 hora';
+    if (h < 48) return Math.round(h) + ' horas';
+    return Math.round(h / 24) + ' dias';
+  }
+  function prazoLoja(l) {
+    if (!l.acesso_ate) return null;
+    var quando = dataHoraBr(l.acesso_ate);
+    if (new Date(l.acesso_ate).getTime() > Date.now()) return { cor: 'meio', txt: '⏳ Prazo até ' + quando + ' (faltam ' + faltam(l.acesso_ate) + ')' };
+    return { cor: 'ruim', txt: '⏳ Prazo acabou em ' + quando + (l.liberada ? ' · bloqueia em até 10 min' : ' · bloqueada sozinha') };
+  }
   function emTeste(l) { return l.plano === 'cortesia' || l.modo !== 'real'; }
 
   // Avaliação do teste grátis: a equipe da loja (dono, caixa, cozinha, entregador) está entrando no sistema?
@@ -90,6 +103,8 @@
       '<div style="font-size:13px;color:' + CINZA + '">' + (l.vitrine ? (opcoes.endereco ? 'Coletivo e individual · na vitrine do Pede Sul e com site próprio' : 'Coletivo · na vitrine do Pede Sul') : 'Individual · sistema próprio, fora da vitrine') +
       (l.modo === 'real' ? ' · vendendo de verdade' : ' · em teste') + (l.aberto === false ? ' · marcada FECHADA no painel' : '') + '</div>' +
       (opcoes.endereco ? '<div style="font-size:13px">Site próprio: <a href="' + esc(opcoes.endereco) + '" target="_blank" rel="noopener">' + esc(opcoes.endereco.replace(/^https:\/\//, '').replace(/\/$/, '')) + '</a>' + (opcoes.siteSituacao ? ' · ' + opcoes.siteSituacao : '') + '</div>' : '');
+    var pz = prazoLoja(l);
+    if (pz) h += '<div style="margin-top:8px;font-weight:700;font-size:14px;color:' + COR[pz.cor] + '">' + esc(pz.txt) + '</div>';
     if (av) {
       h += '<div style="margin-top:10px;border-radius:12px;padding:10px 12px;border:1px solid ' + COR[av.cor] + '">' +
         '<b style="color:' + COR[av.cor] + '">🧪 Teste grátis: ' + esc(av.txt) + '</b><div style="font-size:13px">' + esc(av.det) + '</div>' +
@@ -147,7 +162,7 @@
     return ordenar(m.lojas || [], inicio).map(function (l) {
       var c = (l.paginas || {}).cardapio || {}, eq = l.equipe || {}, av = avaliacaoTeste(l, inicio);
       return { nome: l.nome, pHoje: c.pessoas_hoje || 0, vHoje: c.hoje || 0, pSemana: c.pessoas_semana || 0, ped: l.pedidos_hoje || 0, pedSemana: l.pedidos_semana || 0,
-        dias: eq.dias_7 || 0, ultimo: haQuanto(eq.ultimo), teste: av ? av.txt : (l.liberada === false ? 'Bloqueada' : 'Cliente pagante'), alerta: !!(av && av.bloquear), bloqueada: l.liberada === false, erros: l.erros_abertos || 0 };
+        dias: eq.dias_7 || 0, ultimo: haQuanto(eq.ultimo), teste: av ? av.txt : (l.liberada === false ? 'Bloqueada' : 'Cliente pagante'), alerta: !!(av && av.bloquear), bloqueada: l.liberada === false, erros: l.erros_abertos || 0, prazo: prazoLoja(l) };
     });
   }
   function relatorio(m) {
@@ -160,7 +175,7 @@
       '<thead><tr><th ' + th + '>Empresa</th><th ' + th + '>Clientes hoje</th><th ' + th + '>Clientes 7 dias</th><th ' + th + '>Pedidos</th><th ' + th + '>Loja usou</th></tr></thead><tbody>' +
       '<tr><td ' + td + '><b>🏖️ Vitrine do Pede Sul</b></td><td ' + td + '><b>' + (v.pessoas_hoje || 0) + '</b><br><small>' + (v.hoje || 0) + ' visita(s)</small></td><td ' + td + '>' + (v.pessoas_semana || 0) + '</td><td ' + td + '>—</td><td ' + td + '>—</td></tr>';
     h += linhas.map(function (x) {
-      return '<tr' + (x.alerta ? ' style="background:rgba(192,38,45,.08)"' : '') + '><td ' + td + '><b>' + esc(x.nome) + '</b><br><small style="color:' + (x.alerta ? COR.ruim : CINZA) + '">' + esc(x.teste) + '</small>' + (x.erros ? '<br><small style="color:' + COR.ruim + ';font-weight:700">🛠️ ' + x.erros + ' erro(s), veja abaixo</small>' : '') + '</td>' +
+      return '<tr' + (x.alerta ? ' style="background:rgba(192,38,45,.08)"' : '') + '><td ' + td + '><b>' + esc(x.nome) + '</b><br><small style="color:' + (x.alerta ? COR.ruim : CINZA) + '">' + esc(x.teste) + '</small>' + (x.prazo ? '<br><small style="color:' + COR[x.prazo.cor] + ';font-weight:700">' + esc(x.prazo.txt) + '</small>' : '') + (x.erros ? '<br><small style="color:' + COR.ruim + ';font-weight:700">🛠️ ' + x.erros + ' erro(s), veja abaixo</small>' : '') + '</td>' +
         '<td ' + td + '><b>' + x.pHoje + '</b><br><small>' + x.vHoje + ' visita(s)</small></td>' +
         '<td ' + td + '>' + x.pSemana + '</td>' +
         '<td ' + td + '><b>' + x.ped + '</b> hoje<br><small>' + x.pedSemana + ' em 7 dias</small></td>' +
@@ -174,7 +189,7 @@
     var t = ['📊 Relatório de acessos RMD · ' + ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2), '',
       '🏖️ Vitrine do Pede Sul: ' + (v.pessoas_hoje || 0) + ' pessoa(s) hoje (' + (v.hoje || 0) + ' visitas) · ' + (v.pessoas_semana || 0) + ' na semana'];
     dadosRelatorio(m).forEach(function (x) {
-      t.push('', (x.alerta ? '⚠️ ' : '') + x.nome + ' (' + x.teste + ')' + (x.erros ? ' · 🛠️ ' + x.erros + ' erro(s)' : ''),
+      t.push('', (x.alerta ? '⚠️ ' : '') + x.nome + ' (' + x.teste + ')' + (x.erros ? ' · 🛠️ ' + x.erros + ' erro(s)' : '') + (x.prazo ? ' · ' + x.prazo.txt : ''),
         '  Clientes: ' + x.pHoje + ' pessoa(s) hoje (' + x.vHoje + ' visitas) · ' + x.pSemana + ' na semana',
         '  Pedidos: ' + x.ped + ' hoje · ' + x.pedSemana + ' na semana',
         '  A loja usou o sistema: ' + x.dias + ' de 7 dias · último uso ' + x.ultimo);
@@ -250,5 +265,5 @@
   }
 
   window.RmdMonitorVisual = { cartao: cartao, vitrine: vitrine, situacao: situacao, avaliacaoTeste: avaliacaoTeste, grafico: grafico, ordenar: ordenar, haQuanto: haQuanto, nota: nota,
-    relatorio: relatorio, relatorioTexto: relatorioTexto, errosHtml: errosHtml, explicarErro: explicarErro };
+    relatorio: relatorio, relatorioTexto: relatorioTexto, errosHtml: errosHtml, explicarErro: explicarErro, prazoLoja: prazoLoja, dataHoraBr: dataHoraBr, faltam: faltam };
 })();
