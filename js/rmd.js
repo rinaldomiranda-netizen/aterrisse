@@ -317,7 +317,8 @@
       '<button class="btn btn-linha btn-peq" type="button" data-acao="erros-recarregar">Atualizar</button></div>';
     h += st.erros.length ? st.erros.map(function (x) {
       return '<div class="caixa dev-loja" style="border-left:5px solid ' + (x.resolvido ? 'var(--ok)' : 'var(--erro)') + '"><div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap">' +
-        '<div style="flex:1;min-width:0"><b>' + esc(x.mensagem) + '</b><br><small style="color:var(--texto-2)">Loja <b>' + esc(x.loja || 'plataforma') + '</b> · página ' + esc(x.pagina) +
+        '<div style="flex:1;min-width:0">' + (window.RmdMonitorVisual ? (function (ex) { return '<div>📍 <b>' + esc(ex.onde) + '</b></div><div style="font-size:14px">' + esc(ex.oque) + '</div>'; })(window.RmdMonitorVisual.explicarErro(x)) : '') +
+        '<b style="font-size:13px">' + esc(x.mensagem) + '</b><br><small style="color:var(--texto-2)">Loja <b>' + esc(x.loja || 'plataforma') + '</b> · página ' + esc(x.pagina) +
         ' · ' + x.vezes + ' vez(es) · última: ' + esc(N.dataHora(x.ultimo_em)) + ' · primeira: ' + esc(N.dataHora(x.primeiro_em)) + '</small>' +
         (x.detalhe ? '<pre style="white-space:pre-wrap;font-size:12px;margin:6px 0 0;color:var(--texto-2)">' + esc(x.detalhe) + '</pre>' : '') + '</div>' +
         '<div><button class="btn btn-linha btn-peq" type="button" data-acao="erro-resolvido" data-id="' + esc(x.id) + '" data-valor="' + (x.resolvido ? '0' : '1') + '">' + (x.resolvido ? 'Reabrir' : '✔ Resolvido') + '</button></div></div></div>';
@@ -364,7 +365,11 @@
   }
   async function carregarMonitor() {
     st.monitorCarregando = true;
-    try { st.monitor = await api.rmdMonitor(); st.monitorErro = null; }
+    try {
+      st.monitor = await api.rmdMonitor(); st.monitorErro = null;
+      // a lista dos erros em aberto, explicada (01/12/2026: "só diz 2 erros, mas não diz o que é")
+      try { st.monitor.erros = await api.rmdErros(false); } catch (x) { st.monitor.erros = null; }
+    }
     catch (e) { st.monitorErro = e.message || 'Sem resposta do banco.'; if (!st.monitor) st.monitor = { falhou: true }; }
     st.monitorCarregando = false;
     st.monitorEm = new Date();
@@ -387,12 +392,12 @@
       '<div class="cartao-num"><span>Empresas funcionando hoje</span><strong>' + func + ' de ' + lojas.length + '</strong></div>' +
       '<div class="cartao-num"><span>Teste grátis sem uso</span><strong style="color:' + (semUso ? 'var(--erro)' : 'var(--ok)') + '">' + semUso + '</strong></div>' +
       '<div class="cartao-num"><span>Com erro aberto</span><strong style="color:' + (comErro ? 'var(--erro)' : 'var(--ok)') + '">' + comErro + '</strong></div></div>';
-    h += '<h3 style="margin:16px 0 8px">📊 Relatório de acessos</h3>' + V.relatorio(m) + '<h3 style="margin:16px 0 8px">Detalhes de cada empresa</h3>';
+    h += '<h3 style="margin:16px 0 8px">📊 Relatório de acessos</h3>' + V.relatorio(m) + V.errosHtml(m, { botoes: true }) + '<h3 style="margin:16px 0 8px">Detalhes de cada empresa</h3>';
     h += V.vitrine(m.vitrine);
-    if (m.erros_plataforma) h += '<p style="color:var(--erro);font-size:14px">' + m.erros_plataforma + ' erro(s) da plataforma em aberto (veja em "Erros do sistema")</p>';
+    if (m.erros_plataforma && !m.erros) h += '<p style="color:var(--erro);font-size:14px">' + m.erros_plataforma + ' erro(s) da plataforma em aberto (veja em "Erros do sistema")</p>';
     h += V.ordenar(lojas, m.inicio_horas).map(function (l) {
       var prop = ENDERECO_PROPRIO[l.slug];
-      return V.cartao(l, { inicioHoras: m.inicio_horas, endereco: prop, siteSituacao: prop ? siteSituacao(prop) : '', botoes: true });
+      return V.cartao(l, { inicioHoras: m.inicio_horas, endereco: prop, siteSituacao: prop ? siteSituacao(prop) : '', botoes: true, erros: m.erros });
     }).join('');
     h += '<p style="font-size:12px;color:var(--texto-2)">' + esc(V.nota(m.inicio_horas)) + '</p>';
     h += '<div class="barra-acoes"><button class="btn btn-linha btn-peq" type="button" data-acao="monitor-recarregar">Atualizar agora</button>' +
@@ -541,6 +546,12 @@
     }
     else if (a === 'aba') { st.aba = el.dataset.aba; if (st.aba === 'parceiros') st.parceiros = null; if (st.aba === 'erros') st.erros = null; if (st.aba === 'monitor') st.monitor = null; render(); }
     else if (a === 'monitor-recarregar') { st.monitor = null; render(); }
+    else if (a === 'mon-erro-ok') {
+      if (!confirm('Este erro já foi corrigido? Ele sai da lista. Se acontecer de novo, volta sozinho.')) return;
+      el.disabled = true;
+      try { await api.rmdErroResolvido(Number(el.dataset.id), true); } catch (e) { alert(e.message); el.disabled = false; return; }
+      st.erros = null; carregarMonitor();
+    }
     else if (a === 'mon-bloquear' || a === 'mon-desbloquear') {
       var bloq = a === 'mon-bloquear', nomeL = el.dataset.nome;
       var motivo = bloq ? prompt('Bloquear ' + nomeL + '? O cardápio, o painel e as outras telas param de funcionar até você desbloquear. Motivo (aparece para a loja):', 'Teste grátis encerrado: o sistema não foi usado.') : null;

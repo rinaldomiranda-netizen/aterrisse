@@ -84,7 +84,7 @@
     opcoes = opcoes || {};
     var s = situacao(l), p = l.paginas || {}, eq = l.equipe || {}, o = l.origens || {}, c = p.cardapio || {};
     var av = avaliacaoTeste(l, opcoes.inicioHoras);
-    var h = '<article class="mon-cartao" style="background:var(--sup, var(--superficie, #fff));border:1px solid var(--linha, #dbe2e8);border-left:6px solid ' + COR[s.cor] + ';border-radius:16px;padding:14px 16px;margin:0 0 12px;min-width:0">' +
+    var h = '<article class="mon-cartao" style="background:var(--sup, var(--cartao, #fff));border:1px solid var(--linha, #dbe2e8);border-left:6px solid ' + COR[s.cor] + ';border-radius:16px;padding:14px 16px;margin:0 0 12px;min-width:0">' +
       '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:18px">' + esc(l.nome) + '</b>' +
       '<span style="font-weight:800;font-size:13px;color:' + COR[s.cor] + '">' + s.icone + ' ' + esc(s.txt) + '</span></div>' +
       '<div style="font-size:13px;color:' + CINZA + '">' + (l.vitrine ? (opcoes.endereco ? 'Coletivo e individual · na vitrine do Pede Sul e com site próprio' : 'Coletivo · na vitrine do Pede Sul') : 'Individual · sistema próprio, fora da vitrine') +
@@ -108,14 +108,19 @@
       '<li>Entradas com usuário e senha na semana: painel ' + ((p.painel || {}).entradas_semana || 0) + ' · cozinha ' + ((p.cozinha || {}).entradas_semana || 0) + ' · entregador ' + ((p.entregador || {}).entradas_semana || 0) + '</li>' +
       linha(p, 'painel', '🖥️ Painel aberto') + linha(p, 'cozinha', '👨‍🍳 Cozinha aberta') + linha(p, 'entregador', '🛵 Entregador aberto') + '</ul>' +
       grafico(l.horas_equipe, 'Horários de uso da equipe (30 dias)', '#0e7c86');
-    if (l.erros_abertos) h += '<p style="font-size:13px;color:' + COR.ruim + ';margin:8px 0 0">🛠️ ' + l.erros_abertos + ' erro(s) em aberto · último ' + esc(haQuanto(l.ultimo_erro)) + '</p>';
+    if (l.erros_abertos) {
+      var meus = (opcoes.erros || []).filter(function (e) { return e.loja === l.slug; });
+      h += '<div style="margin-top:12px;font-weight:800;font-size:14px;color:' + COR.ruim + '">🛠️ ' + l.erros_abertos + ' erro(s) em aberto · último ' + esc(haQuanto(l.ultimo_erro)) + '</div>' +
+        (meus.length ? '<div style="margin-top:6px">' + meus.map(function (e) { return htmlErro(e, null, { botoes: opcoes.botoes }); }).join('') + '</div>'
+          : '<p style="font-size:13px;color:' + CINZA + ';margin:4px 0 0">A explicação de cada erro aparece em "Erros para corrigir", logo abaixo do relatório.</p>');
+    }
     if (o.proprio || o['pede-sul']) h += '<p style="font-size:12px;color:' + CINZA + ';margin:8px 0 0">Aberturas da semana: ' + (o.proprio || 0) + ' pelo endereço próprio · ' + (o['pede-sul'] || 0) + ' pelo Pede Sul</p>';
     return h + '</article>';
   }
 
   function vitrine(v) {
     v = v || {};
-    return '<article class="mon-cartao" style="background:var(--sup, var(--superficie, #fff));border:1px solid var(--linha, #dbe2e8);border-left:6px solid #0e7c86;border-radius:16px;padding:14px 16px;margin:0 0 12px">' +
+    return '<article class="mon-cartao" style="background:var(--sup, var(--cartao, #fff));border:1px solid var(--linha, #dbe2e8);border-left:6px solid #0e7c86;border-radius:16px;padding:14px 16px;margin:0 0 12px">' +
       '<b style="font-size:18px">🏖️ Vitrine do Pede Sul (coletivo)</b><ul style="margin:6px 0 0;padding-left:18px;font-size:14px">' +
       '<li><b>' + (v.pessoas_hoje || 0) + '</b> pessoa(s) hoje · ' + (v.pessoas_semana || 0) + ' na semana</li>' +
       '<li>' + (v.hoje || 0) + ' abertura(s) hoje · ' + (v.ontem || 0) + ' ontem · ' + (v.semana || 0) + ' na semana · última ' + esc(haQuanto(v.ultimo)) + '</li></ul>' +
@@ -142,7 +147,7 @@
     return ordenar(m.lojas || [], inicio).map(function (l) {
       var c = (l.paginas || {}).cardapio || {}, eq = l.equipe || {}, av = avaliacaoTeste(l, inicio);
       return { nome: l.nome, pHoje: c.pessoas_hoje || 0, vHoje: c.hoje || 0, pSemana: c.pessoas_semana || 0, ped: l.pedidos_hoje || 0, pedSemana: l.pedidos_semana || 0,
-        dias: eq.dias_7 || 0, ultimo: haQuanto(eq.ultimo), teste: av ? av.txt : (l.liberada === false ? 'Bloqueada' : 'Cliente pagante'), alerta: !!(av && av.bloquear), bloqueada: l.liberada === false };
+        dias: eq.dias_7 || 0, ultimo: haQuanto(eq.ultimo), teste: av ? av.txt : (l.liberada === false ? 'Bloqueada' : 'Cliente pagante'), alerta: !!(av && av.bloquear), bloqueada: l.liberada === false, erros: l.erros_abertos || 0 };
     });
   }
   function relatorio(m) {
@@ -150,12 +155,12 @@
     var th = 'style="text-align:left;padding:8px 6px;font-size:12px;color:' + CINZA + ';font-weight:700;border-bottom:1px solid var(--linha, #dbe2e8)"';
     var td = 'style="padding:8px 5px;border-bottom:1px solid var(--linha, #dbe2e8);vertical-align:top;font-size:14px"';
     var h = '<p style="font-size:13px;color:' + CINZA + ';margin:0 0 6px">Clientes = pessoas diferentes que abriram o cardápio (cada aparelho conta 1 vez por dia). Loja usou = dias em que o dono ou a equipe entrou no sistema.</p>' +
-      '<div style="overflow-x:auto;border:1px solid var(--linha, #dbe2e8);border-radius:14px;background:var(--sup, var(--superficie, #fff))">' +
+      '<div style="overflow-x:auto;border:1px solid var(--linha, #dbe2e8);border-radius:14px;background:var(--sup, var(--cartao, #fff))">' +
       '<table style="border-collapse:collapse;width:100%">' +
       '<thead><tr><th ' + th + '>Empresa</th><th ' + th + '>Clientes hoje</th><th ' + th + '>Clientes 7 dias</th><th ' + th + '>Pedidos</th><th ' + th + '>Loja usou</th></tr></thead><tbody>' +
       '<tr><td ' + td + '><b>🏖️ Vitrine do Pede Sul</b></td><td ' + td + '><b>' + (v.pessoas_hoje || 0) + '</b><br><small>' + (v.hoje || 0) + ' visita(s)</small></td><td ' + td + '>' + (v.pessoas_semana || 0) + '</td><td ' + td + '>—</td><td ' + td + '>—</td></tr>';
     h += linhas.map(function (x) {
-      return '<tr' + (x.alerta ? ' style="background:rgba(192,38,45,.08)"' : '') + '><td ' + td + '><b>' + esc(x.nome) + '</b><br><small style="color:' + (x.alerta ? COR.ruim : CINZA) + '">' + esc(x.teste) + '</small></td>' +
+      return '<tr' + (x.alerta ? ' style="background:rgba(192,38,45,.08)"' : '') + '><td ' + td + '><b>' + esc(x.nome) + '</b><br><small style="color:' + (x.alerta ? COR.ruim : CINZA) + '">' + esc(x.teste) + '</small>' + (x.erros ? '<br><small style="color:' + COR.ruim + ';font-weight:700">🛠️ ' + x.erros + ' erro(s), veja abaixo</small>' : '') + '</td>' +
         '<td ' + td + '><b>' + x.pHoje + '</b><br><small>' + x.vHoje + ' visita(s)</small></td>' +
         '<td ' + td + '>' + x.pSemana + '</td>' +
         '<td ' + td + '><b>' + x.ped + '</b> hoje<br><small>' + x.pedSemana + ' em 7 dias</small></td>' +
@@ -169,14 +174,81 @@
     var t = ['📊 Relatório de acessos RMD · ' + ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2), '',
       '🏖️ Vitrine do Pede Sul: ' + (v.pessoas_hoje || 0) + ' pessoa(s) hoje (' + (v.hoje || 0) + ' visitas) · ' + (v.pessoas_semana || 0) + ' na semana'];
     dadosRelatorio(m).forEach(function (x) {
-      t.push('', (x.alerta ? '⚠️ ' : '') + x.nome + ' (' + x.teste + ')',
+      t.push('', (x.alerta ? '⚠️ ' : '') + x.nome + ' (' + x.teste + ')' + (x.erros ? ' · 🛠️ ' + x.erros + ' erro(s)' : ''),
         '  Clientes: ' + x.pHoje + ' pessoa(s) hoje (' + x.vHoje + ' visitas) · ' + x.pSemana + ' na semana',
         '  Pedidos: ' + x.ped + ' hoje · ' + x.pedSemana + ' na semana',
         '  A loja usou o sistema: ' + x.dias + ' de 7 dias · último uso ' + x.ultimo);
     });
-    return t.join('\n');
+    return t.concat(errosTexto(m)).join('\n');
+  }
+
+  // ------------------------------------------------------------ erros explicados (pedido do Rinaldo, 01/12/2026)
+  // "Só diz 2 erros, mas não diz o que é": cada erro aparece com ONDE foi, O QUE aconteceu em palavras simples,
+  // quando, quantas vezes e o detalhe técnico (para corrigir). A lista vem de pedesul_rmd_erros (só a conta da RMD vê).
+  var PAGINAS = { 'painel': 'Painel da loja (dono e caixa)', 'loja': 'Cardápio do cliente', 'index': 'Cardápio do cliente', 'cardapio': 'Cardápio do cliente',
+    'cozinha': 'Tela da cozinha', 'entregador': 'Tela do entregador', 'servidor': 'Servidor (banco da nuvem)', 'rmd': 'Área RMD', 'vitrine': 'Vitrine do Pede Sul' };
+  var TELAS = { Inicio: 'Início', Pedidos: 'Pedidos', Cozinha: 'Cozinha', Entregas: 'Entregas', Minhas: 'Minhas entregas', Cardapio: 'Cardápio', Horarios: 'Horários',
+    Loja: 'Dados da loja', Qr: 'QR Code', Relatorios: 'Relatórios', Equipe: 'Equipe', Post: 'Post do dia', Caixa: 'Caixa', Mesas: 'Mesas', Clientes: 'Clientes' };
+  function dataHoraBr(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + ' às ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  }
+  function explicarErro(e) {
+    var pag = String(e.pagina || '').replace(/\.html?$/, '').replace(/^.*\//, '').toLowerCase();
+    var onde = PAGINAS[pag] || (e.pagina ? 'Página ' + e.pagina : 'Sistema');
+    var tela = /at tela([A-Z][A-Za-z]*)/.exec(e.detalhe || '');
+    if (tela) onde += ' → tela "' + (TELAS[tela[1]] || tela[1]) + '"';
+    var msg = String(e.mensagem || ''), oque;
+    if (/Cannot read propert|undefined is not an object|null is not an object|is undefined|is null/i.test(msg))
+      oque = 'A tela abriu antes de as informações chegarem do servidor (a internet falhou ou demorou naquele momento) e ficou em branco ou travada.';
+    else if (/Failed to fetch|NetworkError|Load failed|network|Sem conexão|timeout|tempo/i.test(msg))
+      oque = 'O aparelho ficou sem internet ou o servidor não respondeu a tempo.';
+    else if (/^Erro 5\d\d em /.test(msg))
+      oque = 'O servidor deu falha ao fazer a operação "' + msg.replace(/^Erro 5\d\d em (pedesul_)?/, '').replace(/_/g, ' ') + '".';
+    else if (/is not a function|is not defined|Unexpected token|SyntaxError/i.test(msg))
+      oque = 'Uma parte do programa não carregou direito (pode ser uma versão antiga guardada no aparelho).';
+    else oque = 'Erro no programa: ' + msg.replace(/^Promessa recusada: /, '');
+    return { onde: onde, oque: oque };
+  }
+  function nomeDaLoja(m, slug) {
+    if (!slug) return 'Plataforma Pede Sul';
+    var l = ((m && m.lojas) || []).filter(function (x) { return x.slug === slug; })[0];
+    return l ? l.nome : slug;
+  }
+  function htmlErro(e, m, opcoes) {
+    var x = explicarErro(e);
+    return '<div style="border:1px solid var(--linha, #dbe2e8);border-left:5px solid ' + COR.ruim + ';border-radius:12px;padding:10px 12px;margin:0 0 8px;background:var(--sup, var(--cartao, #fff))">' +
+      (opcoes.comLoja ? '<b>' + esc(nomeDaLoja(m, e.loja)) + '</b><br>' : '') +
+      '<div style="font-size:14px">📍 <b>Onde:</b> ' + esc(x.onde) + '</div>' +
+      '<div style="font-size:14px">❓ <b>O que aconteceu:</b> ' + esc(x.oque) + '</div>' +
+      '<div style="font-size:13px;color:' + CINZA + '">🕒 ' + esc(dataHoraBr(e.ultimo_em)) + ' · ' + (e.vezes || 1) + (Number(e.vezes) === 1 ? ' vez' : ' vezes') +
+      (e.primeiro_em && e.vezes > 1 ? ' (a primeira em ' + esc(dataHoraBr(e.primeiro_em)) + ')' : '') + '</div>' +
+      '<details style="margin-top:4px;font-size:12px"><summary style="cursor:pointer;color:' + CINZA + '">Detalhe técnico (para quem vai corrigir)</summary>' +
+      '<pre style="white-space:pre-wrap;word-break:break-word;margin:4px 0 0;color:' + CINZA + '">' + esc(e.mensagem) + (e.detalhe ? '\n' + esc(String(e.detalhe).replace(/ \| /g, '\n')) : '') + '</pre></details>' +
+      (opcoes.botoes ? '<button type="button" class="btn btn-linha btn-peq bt" data-acao="mon-erro-ok" data-id="' + esc(e.id) + '" style="margin-top:8px">✅ Já foi corrigido</button>' : '') + '</div>';
+  }
+  // lista de todos os erros em aberto (m.erros), para ficar logo abaixo do relatório
+  function errosHtml(m, opcoes) {
+    opcoes = opcoes || {};
+    var lista = (m && m.erros) || null;
+    if (!lista) return '';
+    var h = '<h3 style="margin:16px 0 6px">🛠️ Erros para corrigir (' + lista.length + ')</h3>';
+    if (!lista.length) return h + '<p style="font-size:14px;color:' + COR.bom + ';margin:0">✅ Nenhum erro em aberto. Tudo funcionando.</p>';
+    return h + '<p style="font-size:13px;color:' + CINZA + ';margin:0 0 6px">As páginas das empresas avisam sozinhas quando algo dá errado. Depois de corrigido, toque em "Já foi corrigido"; se acontecer de novo, ele volta para a lista.</p>' +
+      lista.map(function (e) { return htmlErro(e, m, { comLoja: true, botoes: opcoes.botoes }); }).join('');
+  }
+  function errosTexto(m) {
+    var lista = (m && m.erros) || [];
+    if (!lista.length) return [];
+    var t = ['', '🛠️ Erros para corrigir: ' + lista.length];
+    lista.forEach(function (e) {
+      var x = explicarErro(e);
+      t.push('• ' + nomeDaLoja(m, e.loja) + ' · ' + x.onde, '  ' + x.oque, '  ' + dataHoraBr(e.ultimo_em) + ' · ' + (e.vezes || 1) + 'x');
+    });
+    return t;
   }
 
   window.RmdMonitorVisual = { cartao: cartao, vitrine: vitrine, situacao: situacao, avaliacaoTeste: avaliacaoTeste, grafico: grafico, ordenar: ordenar, haQuanto: haQuanto, nota: nota,
-    relatorio: relatorio, relatorioTexto: relatorioTexto };
+    relatorio: relatorio, relatorioTexto: relatorioTexto, errosHtml: errosHtml, explicarErro: explicarErro };
 })();

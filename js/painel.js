@@ -244,7 +244,15 @@
     var f = { inicio: telaInicio, pedidos: telaPedidos, cozinha: telaCozinha, entregas: telaEntregas, minhas: telaMinhas, cardapio: telaCardapio,
       horarios: telaHorarios, loja: telaLoja, qrcode: telaQr, relatorios: telaRelatorios, equipe: telaEquipe, post: telaPost,
       caixa: telaCaixa, mesas: telaMesas, clientes: telaClientes }[st.aba];
-    c.innerHTML = topo + (f ? f() : '');
+    // 01/12/2026 (erros da Êta Brownie em 22/11): se a internet falhou ao abrir a aba, os dados da tela não chegaram.
+    // Antes a tela quebrava e ficava em branco; agora fica o aviso "Falha de comunicação" com o botão "Tentar de novo".
+    var corpo = '';
+    try { corpo = f ? f() : ''; }
+    catch (e) {
+      if (!st.erro) throw e; // erro de verdade no programa: segue para o registro de erros
+      corpo = '<div class="vazio">Não deu para carregar esta tela agora. Confira a internet e toque em "Tentar de novo".</div>';
+    }
+    c.innerHTML = topo + corpo;
     if (st.aba === 'qrcode') desenharQr();
     if (st.aba === 'horarios') previaHorarios();
     if (st.aba === 'post') desenharPost();
